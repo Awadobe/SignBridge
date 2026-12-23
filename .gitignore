@@ -1,0 +1,11 @@
+# Environment & local secrets (never commit API keys)
+.env
+.env.local
+.env.*.local
+
+# Dependencies & build outputs
+node_modules/
+dist/
+
+# OS metadata
+.DS_Store

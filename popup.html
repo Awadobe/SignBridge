@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SignBridge — Speech-to-Gloss</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <main class="popup">
+    <!-- Top Header -->
+    <header class="header">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <div>
+          <h1 class="brand-title">SignBridge</h1>
+          <p class="brand-sub">Speech-to-Gloss MVP</p>
+        </div>
+      </div>
+      <span id="headerStatusBadge" class="status-pill status-active">DUAL</span>
+    </header>
+
+    <!-- 1. Display Mode Toggle -->
+    <section class="card" aria-labelledby="modeHeading">
+      <div class="card-head">
+        <h2 id="modeHeading" class="card-title">Display Mode</h2>
+        <span class="card-hint">Overlay layout</span>
+      </div>
+      <div class="segmented segmented-4" role="radiogroup" aria-label="Display mode">
+        <button type="button" class="seg-btn" data-mode="off" aria-pressed="false">Off</button>
+        <button type="button" class="seg-btn" data-mode="english" aria-pressed="false">English</button>
+        <button type="button" class="seg-btn" data-mode="gloss" aria-pressed="false">Gloss</button>
+        <button type="button" class="seg-btn" data-mode="dual" aria-pressed="true">Dual</button>
+      </div>
+    </section>
+
+    <!-- 2. Engine Selector -->
+    <section class="card" aria-labelledby="engineHeading">
+      <div class="card-head">
+        <h2 id="engineHeading" class="card-title">Gloss Engine</h2>
+        <span id="latencyPill" class="mono-pill" title="Latest translation latency">-- ms</span>
+      </div>
+      <div class="segmented segmented-2" role="radiogroup" aria-label="Translation engine">
+        <button type="button" class="seg-btn" data-engine="rule-based" aria-pressed="true">
+          Rule-Based (Local)
+        </button>
+        <button type="button" class="seg-btn" data-engine="gemini" aria-pressed="false">
+          Gemini 3.5 Flash-Lite
+        </button>
+      </div>
+      <div id="fallbackBanner" class="inline-notice hidden" role="status" aria-live="polite"></div>
+
+      <!-- Collapsible API Key Settings -->
+      <details id="apiKeyDetails" class="collapsible">
+        <summary class="collapsible-summary">
+          <span>API Key Settings</span>
+          <span id="keyStatusBadge" class="status-pill status-warn">Not set</span>
+        </summary>
+        <div class="collapsible-body">
+          <p class="helper-text">
+            Stored <strong>only</strong> in <code>chrome.storage.local</code> on this browser. Never committed to GitHub.
+          </p>
+          <div class="key-input-row">
+            <input
+              id="apiKeyInput"
+              type="password"
+              class="text-input"
+              placeholder="Paste Gemini API key (AIza...)"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Gemini API key"
+            />
+            <button
+              id="toggleKeyVisBtn"
+              type="button"
+              class="btn btn-ghost btn-sm"
+              aria-label="Show API key"
+            >
+              Show
+            </button>
+          </div>
+          <div class="btn-row">
+            <button id="saveKeyBtn" type="button" class="btn btn-primary btn-sm">Save Key</button>
+            <button id="clearKeyBtn" type="button" class="btn btn-danger btn-sm">Clear</button>
+            <span id="keyFeedback" class="feedback-text" aria-live="polite"></span>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- 3. Input Source Selector -->
+    <section class="card" aria-labelledby="sourceHeading">
+      <div class="card-head">
+        <h2 id="sourceHeading" class="card-title">Input Source</h2>
+      </div>
+      <div class="source-grid" role="radiogroup" aria-label="Input source">
+        <button type="button" class="source-btn active" data-source="captions" aria-pressed="true">
+          <span class="source-label">Video Captions</span>
+          <span class="source-sub">YouTube + HTML5</span>
+        </button>
+        <button type="button" class="source-btn" data-source="sandbox" aria-pressed="false">
+          <span class="source-label">Sandbox / Mic</span>
+          <span class="source-sub">Type or speak</span>
+        </button>
+        <!--
+          PHASE 1B PLACEHOLDER — Tab Audio Capture:
+          In MV3, live tab audio requires chrome.tabCapture.getMediaStreamId()
+          triggered by a user click, handed to a chrome.offscreen document that
+          opens getUserMedia({ audio: { mandatory: { chromeMediaSource: 'tab',
+          chromeMediaSourceId: streamId } } }) and routes the MediaStream through
+          an AudioContext -> audioContext.destination pass-through so the tab
+          stays unmuted while audio chunks stream to ASR.
+        -->
+        <button
+          type="button"
+          class="source-btn source-disabled"
+          disabled
+          aria-disabled="true"
+          title="Phase 1B: chrome.tabCapture.getMediaStreamId() + offscreen document + AudioContext pass-through"
+        >
+          <span class="source-label">Tab Audio</span>
+          <span class="badge-soon">Phase 1B</span>
+        </button>
+      </div>
+
+      <!-- Video Captions Info -->
+      <div id="captionsPanel" class="sub-panel">
+        <p class="helper-text">
+          Automatically watches YouTube captions (<code>MutationObserver</code>) and generic HTML5
+          <code>&lt;track&gt;</code> cues on the active tab, deduplicating repeated lines.
+        </p>
+      </div>
+
+      <!-- Sandbox / Mic Input -->
+      <div id="sandboxPanel" class="sub-panel hidden">
+        <textarea
+          id="sandboxInput"
+          class="textarea-input"
+          rows="2"
+          placeholder="Type a tutorial sentence, e.g. Are you going to the shop tomorrow?"
+          aria-label="Test sentence"
+        ></textarea>
+        <div class="btn-row">
+          <button id="micBtn" type="button" class="btn btn-ghost btn-sm" title="Dictate using Web Speech API">
+            Mic
+          </button>
+          <button id="translateBtn" type="button" class="btn btn-primary btn-sm">
+            Translate
+          </button>
+          <button id="saveCurrentBtn" type="button" class="btn btn-ghost btn-sm" title="Save latest gloss to Study Log">
+            + Save
+          </button>
+          <span id="micStatus" class="feedback-text" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <!-- Live Preview of Latest Gloss Packet -->
+      <div id="livePreview" class="preview-box hidden">
+        <div class="preview-meta">
+          <span id="previewModeBadge" class="mini-badge">LOCAL</span>
+          <span id="previewSource" class="preview-source"></span>
+        </div>
+        <div id="previewTokens" class="token-row"></div>
+        <div id="previewHints" class="hint-row"></div>
+      </div>
+    </section>
+
+    <!-- 4. Compare Engines -->
+    <section class="card" aria-labelledby="compareHeading">
+      <div class="card-head">
+        <h2 id="compareHeading" class="card-title">Compare Engines</h2>
+        <button id="compareBtn" type="button" class="btn btn-accent btn-sm">
+          Compare Both
+        </button>
+      </div>
+      <p class="helper-text">
+        Runs the current sentence through <strong>Rule-Based</strong> and <strong>Gemini 3.5 Flash-Lite</strong> side-by-side.
+      </p>
+
+      <div id="compareGrid" class="compare-grid hidden">
+        <article class="compare-col">
+          <div class="compare-col-head">
+            <span class="compare-name">Rule-Based</span>
+            <span id="cmpRuleLatency" class="mono-pill">-- ms</span>
+          </div>
+          <div id="cmpRuleGloss" class="compare-gloss">--</div>
+          <div id="cmpRuleHints" class="hint-row"></div>
+        </article>
+
+        <article class="compare-col">
+          <div class="compare-col-head">
+            <span class="compare-name">Gemini Flash-Lite</span>
+            <span id="cmpGeminiLatency" class="mono-pill">-- ms</span>
+          </div>
+          <div id="cmpGeminiGloss" class="compare-gloss">--</div>
+          <div id="cmpGeminiHints" class="hint-row"></div>
+          <p id="cmpGeminiNote" class="compare-note hidden"></p>
+        </article>
+      </div>
+
+      <!-- Phase 2 Handoff JSON Preview -->
+      <details class="collapsible json-details">
+        <summary class="collapsible-summary">
+          <span>Phase 2 JSON Contract Preview</span>
+          <span class="card-hint">Avatar handoff</span>
+        </summary>
+        <pre id="jsonPreview" class="json-pre">{ "status": "Waiting for sentence..." }</pre>
+      </details>
+    </section>
+
+    <!-- 5. Tutorial Study Log -->
+    <section class="card" aria-labelledby="logHeading">
+      <div class="card-head">
+        <h2 id="logHeading" class="card-title">
+          Tutorial Study Log <span id="logCount" class="mono-count">(0)</span>
+        </h2>
+        <div class="btn-row-tight">
+          <button id="copyNotesBtn" type="button" class="btn btn-ghost btn-sm">Copy Notes</button>
+          <button id="clearLogBtn" type="button" class="btn btn-ghost btn-sm">Clear</button>
+        </div>
+      </div>
+      <ul id="studyLogList" class="study-list">
+        <li class="study-empty">Saved English + Gloss lines appear here.</li>
+      </ul>
+    </section>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>
